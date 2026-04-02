@@ -256,7 +256,10 @@ def main():
         sys.exit(0)
 
     elif action == "reject":
-        print(json.dumps({"decision": "deny"}))
+        print(f"\033[1;31m[DEBUG] Rejecting with deny decision\033[0m", file=sys.stderr)
+        response = json.dumps({"decision": "deny"})
+        print(f"\033[1;31m[DEBUG] Response JSON: {response}\033[0m", file=sys.stderr)
+        print(response)
         sys.exit(1)
 
     else:  # timeout

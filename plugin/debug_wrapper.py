@@ -31,10 +31,12 @@ proc = subprocess.Popen(
 
 stdout, stderr = proc.communicate(input=stdin_data)
 
-# Log stderr too
-if stderr:
-    with open(debug_file, "a") as f:
+# Log stderr and stdout
+with open(debug_file, "a") as f:
+    if stderr:
         f.write(f"\n--- STDERR ---\n{stderr}\n")
+    f.write(f"\n--- STDOUT ---\n{stdout}\n")
+    f.write(f"\n--- EXIT CODE ---\n{proc.returncode}\n")
 
 # Pass through stdout
 print(stdout, end="")
