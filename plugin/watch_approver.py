@@ -242,7 +242,15 @@ def main():
     action = poll_for_response(config, response_topic, timeout_seconds)
 
     if action == "approve":
-        print(json.dumps({"decision": "approve"}))
+        print(f"\033[1;32m[DEBUG] Approving with approve decision\033[0m", file=sys.stderr)
+        sys.stderr.flush()
+        response = json.dumps({"decision": "approve"})
+        print(f"\033[1;32m[DEBUG] Response JSON: {response}\033[0m", file=sys.stderr)
+        sys.stderr.flush()
+        print(response)
+        sys.stdout.flush()
+        print(f"\033[1;32m[DEBUG] About to exit with code 0\033[0m", file=sys.stderr)
+        sys.stderr.flush()
         sys.exit(0)
 
     elif action == "always":
@@ -257,9 +265,14 @@ def main():
 
     elif action == "reject":
         print(f"\033[1;31m[DEBUG] Rejecting with deny decision\033[0m", file=sys.stderr)
+        sys.stderr.flush()
         response = json.dumps({"decision": "deny"})
         print(f"\033[1;31m[DEBUG] Response JSON: {response}\033[0m", file=sys.stderr)
+        sys.stderr.flush()
         print(response)
+        sys.stdout.flush()
+        print(f"\033[1;31m[DEBUG] About to exit with code 1\033[0m", file=sys.stderr)
+        sys.stderr.flush()
         sys.exit(1)
 
     else:  # timeout
