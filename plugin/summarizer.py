@@ -48,7 +48,8 @@ Summarize what action will happen. Be specific but concise."""
             model=model,
             messages=[{"role": "user", "content": prompt}],
             max_tokens=50,
-            temperature=0
+            temperature=0,
+            api_key=api_key
         )
 
         summary = response.choices[0].message.content.strip()
@@ -76,15 +77,27 @@ def _fallback_summary(tool_name, tool_input):
 
     elif tool_name == "Write":
         path = tool_input.get("file_path", "")
-        return f"Write {os.path.basename(path)}"
+        summary = f"Write {os.path.basename(path)}"
+        if len(summary) > 100:
+            summary = summary[:97] + "..."
+        return summary
 
     elif tool_name == "Edit":
         path = tool_input.get("file_path", "")
-        return f"Edit {os.path.basename(path)}"
+        summary = f"Edit {os.path.basename(path)}"
+        if len(summary) > 100:
+            summary = summary[:97] + "..."
+        return summary
 
     elif tool_name == "Read":
         path = tool_input.get("file_path", "")
-        return f"Read {os.path.basename(path)}"
+        summary = f"Read {os.path.basename(path)}"
+        if len(summary) > 100:
+            summary = summary[:97] + "..."
+        return summary
 
     else:
-        return f"{tool_name} operation"
+        summary = f"{tool_name} operation"
+        if len(summary) > 100:
+            summary = summary[:97] + "..."
+        return summary
