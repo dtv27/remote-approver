@@ -11,7 +11,6 @@ import sys
 import time
 import uuid
 from fnmatch import fnmatch
-from pathlib import Path
 
 
 # Cross-platform config directory resolution
@@ -134,11 +133,11 @@ def poll_for_response(config, response_topic, timeout_seconds):
                     action = body.get("action")
 
                     if action == "approve":
-                        return "approve", None
+                        return "approve"
                     elif action == "always_allow":
-                        return "always_allow", None
+                        return "always_allow"
                     elif action == "reject":
-                        return "reject", None
+                        return "reject"
 
         except Exception as e:
             # Continue polling on errors
@@ -147,7 +146,7 @@ def poll_for_response(config, response_topic, timeout_seconds):
         time.sleep(1)
 
     # Timeout
-    return "timeout", None
+    return "timeout"
 
 
 def show_terminal_prompt(summary, timeout_seconds):
@@ -213,7 +212,7 @@ def main():
 
     # Poll for response
     timeout_seconds = config.get("timeout_seconds", 60) - escalation_delay
-    action, permission = poll_for_response(config, response_topic, timeout_seconds)
+    action = poll_for_response(config, response_topic, timeout_seconds)
 
     if action == "approve":
         print(json.dumps({"decision": "approve"}))
