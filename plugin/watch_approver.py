@@ -231,9 +231,19 @@ def main():
     if not send_ntfy_notification(config, tool_name, tool_input, summary, response_topic):
         # Fallback to timeout action if notification fails
         timeout_action = config.get("timeout_action", "deny")
-        decision = "approve" if timeout_action == "allow" else "deny"
-        print(json.dumps({"decision": decision}))
-        sys.exit(0 if decision == "approve" else 1)
+        behavior = "allow" if timeout_action == "allow" else "deny"
+
+        response = json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                    "behavior": behavior,
+                    "message": "Notification failed to send" if behavior == "deny" else None
+                }
+            }
+        })
+        print(response)
+        sys.exit(0)
 
     print(f"\n\033[1;36mℹ️  Notification sent to your device...\033[0m", file=sys.stderr)
 
@@ -242,9 +252,16 @@ def main():
     action = poll_for_response(config, response_topic, timeout_seconds)
 
     if action == "approve":
-        print(f"\033[1;32m[DEBUG] Approving with approve decision\033[0m", file=sys.stderr)
+        print(f"\033[1;32m[DEBUG] Approving with allow decision\033[0m", file=sys.stderr)
         sys.stderr.flush()
-        response = json.dumps({"decision": "approve"})
+        response = json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                    "behavior": "allow"
+                }
+            }
+        })
         print(f"\033[1;32m[DEBUG] Response JSON: {response}\033[0m", file=sys.stderr)
         sys.stderr.flush()
         print(response)
@@ -256,30 +273,67 @@ def main():
     elif action == "always":
         # Build permission for Claude to whitelist
         if tool_name == "Bash":
-            perm = {"tool": "Bash", "glob": tool_input.get("command")}
+            updated_permissions = [{
+                "type": "addRules",
+                "rules": [{"toolName": "Bash", "ruleContent": tool_input.get("command", "*")}],
+                "behavior": "allow",
+                "destination": "session"
+            }]
         else:
-            perm = {"tool": tool_name}
+            updated_permissions = [{
+                "type": "addRules",
+                "rules": [{"toolName": tool_name}],
+                "behavior": "allow",
+                "destination": "session"
+            }]
 
-        print(json.dumps({"decision": "approve", "permission": perm}))
+        response = json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                    "behavior": "allow",
+                    "updatedPermissions": updated_permissions
+                }
+            }
+        })
+        print(response)
         sys.exit(0)
 
     elif action == "reject":
         print(f"\033[1;31m[DEBUG] Rejecting with deny decision\033[0m", file=sys.stderr)
         sys.stderr.flush()
-        response = json.dumps({"decision": "deny"})
+        response = json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                    "behavior": "deny",
+                    "message": "Request denied from phone"
+                }
+            }
+        })
         print(f"\033[1;31m[DEBUG] Response JSON: {response}\033[0m", file=sys.stderr)
         sys.stderr.flush()
         print(response)
         sys.stdout.flush()
-        print(f"\033[1;31m[DEBUG] About to exit with code 1\033[0m", file=sys.stderr)
+        print(f"\033[1;31m[DEBUG] About to exit with code 0\033[0m", file=sys.stderr)
         sys.stderr.flush()
-        sys.exit(1)
+        sys.exit(0)
 
     else:  # timeout
         timeout_action = config.get("timeout_action", "deny")
-        decision = "approve" if timeout_action == "allow" else "deny"
-        print(json.dumps({"decision": decision}))
-        sys.exit(0 if decision == "approve" else 1)
+        behavior = "allow" if timeout_action == "allow" else "deny"
+
+        response = json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PermissionRequest",
+                "decision": {
+                    "behavior": behavior,
+                    "message": "Request timed out" if behavior == "deny" else None
+                }
+            }
+        })
+        print(response)
+        sys.exit(0)
 
 
 if __name__ == "__main__":
