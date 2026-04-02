@@ -9,7 +9,6 @@ import os
 import platform
 import sys
 import time
-import uuid
 from fnmatch import fnmatch
 
 
@@ -52,100 +51,106 @@ def matches_auto_approve(command, patterns):
 
 
 def send_ntfy_notification(config, tool_name, tool_input, summary, response_topic):
-    """Send notification to ntfy.sh with action buttons."""
+    """Send notification to ntfy.sh with action buttons.
+
+    Copied from clauding-afk implementation that works on iOS.
+    """
     import urllib.request
+    import urllib.parse
 
-    ntfy_server = config.get("ntfy", {}).get("server", "https://ntfy.sh")
-    ntfy_topic = config.get("ntfy", {}).get("topic")
+    ntfy_cfg = config.get("ntfy", {})
+    server = ntfy_cfg.get("server", "https://ntfy.sh").rstrip("/")
+    topic = ntfy_cfg.get("topic", "")
 
-    if not ntfy_topic:
+    if not topic:
         print("ERROR: ntfy.topic not configured", file=sys.stderr)
         return False
 
-    url = f"{ntfy_server}/{ntfy_topic}"
+    resp_url = f"{server}/{urllib.parse.quote(response_topic, safe='')}"
 
-    # Notification payload
-    data = {
-        "topic": ntfy_topic,
-        "title": "Claude Code Approval",
-        "message": summary,
-        "actions": [
-            {
-                "action": "http",
-                "label": "Approve",
-                "url": f"{ntfy_server}/{response_topic}",
-                "method": "POST",
-                "body": json.dumps({"action": "approve"})
-            },
-            {
-                "action": "http",
-                "label": "Always Allow",
-                "url": f"{ntfy_server}/{response_topic}",
-                "method": "POST",
-                "body": json.dumps({"action": "always_allow"})
-            },
-            {
-                "action": "http",
-                "label": "Reject",
-                "url": f"{ntfy_server}/{response_topic}",
-                "method": "POST",
-                "body": json.dumps({"action": "reject"})
-            }
-        ]
+    print(f"\n\033[1;35m[DEBUG] Notification topic: {topic}\033[0m", file=sys.stderr)
+    print(f"\033[1;35m[DEBUG] Response topic: {response_topic}\033[0m", file=sys.stderr)
+    print(f"\033[1;35m[DEBUG] Response URL: {resp_url}\033[0m", file=sys.stderr)
+
+    headers = {
+        "Title": "ClaudeCode Plugin",
+        "Priority": "high",
+        "Tags": "electric_plug,robot,key",
+        # Buttons POST a plain-text body to the response topic on ntfy.sh.
+        # This works from any network — no LAN IP needed.
+        "Actions": (
+            f"http, Approve, {resp_url}, method=POST, body=approve, clear=true; "
+            f"http, Always Allow, {resp_url}, method=POST, body=always, clear=true; "
+            f"http, Reject, {resp_url}, method=POST, body=reject, clear=true"
+        ),
+        "Content-Type": "text/plain; charset=utf-8",
     }
 
+    print(f"\033[1;35m[DEBUG] Actions header: {headers['Actions']}\033[0m", file=sys.stderr)
+
+    url = f"{server}/{urllib.parse.quote(topic, safe='')}"
+    data = summary.encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+
     try:
-        req = urllib.request.Request(
-            url,
-            data=json.dumps(data).encode("utf-8"),
-            headers={"Content-Type": "application/json"}
-        )
-        urllib.request.urlopen(req, timeout=10)
-        return True
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if resp.status not in (200, 201, 204):
+                print(f"ERROR: ntfy.sh returned HTTP {resp.status}", file=sys.stderr)
+                return False
     except Exception as e:
-        print(f"Failed to send notification: {e}", file=sys.stderr)
+        print(f"Failed to send ntfy notification: {e}", file=sys.stderr)
         return False
+
+    return True
 
 
 def poll_for_response(config, response_topic, timeout_seconds):
-    """Poll ntfy.sh for user response."""
+    """Poll ntfy.sh for user response.
+
+    Copied from clauding-afk implementation that works on iOS.
+    """
     import urllib.request
+    import urllib.parse
 
-    ntfy_server = config.get("ntfy", {}).get("server", "https://ntfy.sh")
-    url = f"{ntfy_server}/{response_topic}/json?poll=1"
+    ntfy_cfg = config.get("ntfy", {})
+    server = ntfy_cfg.get("server", "https://ntfy.sh").rstrip("/")
 
-    start_time = time.time()
+    url = f"{server}/{urllib.parse.quote(response_topic, safe='')}/json"
+    deadline = time.time() + timeout_seconds
 
-    while time.time() - start_time < timeout_seconds:
+    print(f"\n\033[1;35m[DEBUG] Polling URL: {url}\033[0m", file=sys.stderr)
+    print(f"\033[1;35m[DEBUG] Response topic: {response_topic}\033[0m", file=sys.stderr)
+
+    while time.time() < deadline:
         try:
-            req = urllib.request.Request(url)
-            response = urllib.request.urlopen(req, timeout=5)
-
-            # Parse JSON lines
-            for line in response:
-                if not line.strip():
-                    continue
-
-                msg = json.loads(line)
-                if msg.get("event") == "message":
-                    # This is the response from action button
-                    body = json.loads(msg.get("message", "{}"))
-                    action = body.get("action")
-
-                    if action == "approve":
-                        return "approve"
-                    elif action == "always_allow":
-                        return "always_allow"
-                    elif action == "reject":
-                        return "reject"
-
+            req = urllib.request.Request(url, headers={"Accept": "application/x-ndjson"})
+            with urllib.request.urlopen(req, timeout=min(30, deadline - time.time())) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8").strip()
+                    if not line:
+                        continue
+                    print(f"\033[1;35m[DEBUG] Received line: {line}\033[0m", file=sys.stderr)
+                    try:
+                        msg = json.loads(line)
+                        print(f"\033[1;35m[DEBUG] Parsed message: {json.dumps(msg)}\033[0m", file=sys.stderr)
+                    except json.JSONDecodeError:
+                        print(f"\033[1;31m[DEBUG] JSON decode error\033[0m", file=sys.stderr)
+                        continue
+                    if msg.get("event") == "open":
+                        print(f"\033[1;35m[DEBUG] Skipping 'open' event\033[0m", file=sys.stderr)
+                        continue
+                    decision = msg.get("message", "").strip().lower()
+                    print(f"\033[1;35m[DEBUG] Decision extracted: '{decision}'\033[0m", file=sys.stderr)
+                    if decision in ("approve", "always", "reject"):
+                        print(f"\033[1;32m[DEBUG] Valid decision found: {decision}\033[0m", file=sys.stderr)
+                        return decision
         except Exception as e:
-            # Continue polling on errors
-            pass
-
-        time.sleep(1)
+            # Network blip — retry loop handles it
+            print(f"\033[1;31m[DEBUG] Exception during poll: {e}\033[0m", file=sys.stderr)
+            time.sleep(1)
 
     # Timeout
+    print(f"\033[1;33m[DEBUG] Polling timed out\033[0m", file=sys.stderr)
     return "timeout"
 
 
@@ -164,11 +169,27 @@ def show_terminal_prompt(summary, timeout_seconds):
 def main():
     """Main entry point for permission hook."""
     # Read hook data from stdin
-    hook_data = json.load(sys.stdin)
+    stdin_content = sys.stdin.read()
+
+    # Log raw stdin to file for debugging
+    import tempfile
+    debug_file = os.path.join(tempfile.gettempdir(), "claude_hook_debug.log")
+    with open(debug_file, "a") as f:
+        f.write(f"\n\n=== {time.strftime('%Y-%m-%d %H:%M:%S')} ===\n")
+        f.write(stdin_content)
+        f.write("\n")
+
+    hook_data = json.loads(stdin_content)
+
+    print(f"\n\033[1;35m[DEBUG] Received hook_data: {json.dumps(hook_data)}\033[0m", file=sys.stderr)
+    print(f"\033[1;35m[DEBUG] Raw stdin logged to: {debug_file}\033[0m", file=sys.stderr)
 
     tool_name = hook_data.get("tool", "Unknown")
     tool_input = hook_data.get("input", {})
     cwd = os.getcwd()
+
+    print(f"\033[1;35m[DEBUG] tool_name: {tool_name}\033[0m", file=sys.stderr)
+    print(f"\033[1;35m[DEBUG] tool_input: {json.dumps(tool_input)}\033[0m", file=sys.stderr)
 
     # Load config
     config = load_config()
@@ -187,8 +208,11 @@ def main():
     try:
         from summarizer import summarize_request
         summary = summarize_request(tool_name, tool_input, cwd, config)
-    except Exception:
+        print(f"\033[1;35m[DEBUG] Summary from AI: {summary}\033[0m", file=sys.stderr)
+    except Exception as e:
+        print(f"\033[1;31m[DEBUG] Summarizer failed: {e}\033[0m", file=sys.stderr)
         summary = f"{tool_name}: {str(tool_input)[:50]}"
+        print(f"\033[1;35m[DEBUG] Using fallback summary: {summary}\033[0m", file=sys.stderr)
 
     # Show terminal prompt
     escalation_delay = config.get("escalation_delay_seconds", 10)
@@ -197,8 +221,11 @@ def main():
     # Wait for escalation delay
     time.sleep(escalation_delay)
 
-    # Generate one-time response topic
-    response_topic = f"claude-response-{uuid.uuid4()}"
+    # Generate one-time response topic (clauding-afk format)
+    import secrets
+    ntfy_topic = config.get("ntfy", {}).get("topic", "")
+    token = secrets.token_urlsafe(12)
+    response_topic = f"{ntfy_topic}_resp_{token}"
 
     # Send ntfy notification
     if not send_ntfy_notification(config, tool_name, tool_input, summary, response_topic):
@@ -218,7 +245,7 @@ def main():
         print(json.dumps({"decision": "approve"}))
         sys.exit(0)
 
-    elif action == "always_allow":
+    elif action == "always":
         # Build permission for Claude to whitelist
         if tool_name == "Bash":
             perm = {"tool": "Bash", "glob": tool_input.get("command")}
