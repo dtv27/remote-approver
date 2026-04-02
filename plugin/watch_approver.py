@@ -184,8 +184,8 @@ def main():
     print(f"\n\033[1;35m[DEBUG] Received hook_data: {json.dumps(hook_data)}\033[0m", file=sys.stderr)
     print(f"\033[1;35m[DEBUG] Raw stdin logged to: {debug_file}\033[0m", file=sys.stderr)
 
-    tool_name = hook_data.get("tool", "Unknown")
-    tool_input = hook_data.get("input", {})
+    tool_name = hook_data.get("tool_name", "Unknown")
+    tool_input = hook_data.get("tool_input", {})
     cwd = os.getcwd()
 
     print(f"\033[1;35m[DEBUG] tool_name: {tool_name}\033[0m", file=sys.stderr)
