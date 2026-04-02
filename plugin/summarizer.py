@@ -1,103 +1,114 @@
-#!/usr/bin/env python3
 """
-AI-powered summarization for Claude Code permission requests.
-Generates concise summaries for mobile notifications.
+summarizer.py
+Summarizes a Claude Code PermissionRequest into a short, Watch-friendly sentence.
+Uses LiteLLM so the user can pick any LLM provider.
+
+API key: Claude Code passes ANTHROPIC_API_KEY to all hooks automatically.
+No manual key setup needed — it just works out of the box.
+If you use a different provider, set the relevant env var and update config.json.
+
+Falls back to a plain formatted string if LiteLLM is unavailable or disabled.
 """
 
 import json
 import os
-import sys
 
 
-def summarize_request(tool_name, tool_input, cwd, config):
+def _format_fallback(tool_name: str, tool_input: dict, cwd: str, project_name: str) -> str:
+    """Produce a readable summary without any LLM."""
+    if tool_name == "Bash":
+        cmd = tool_input.get("command", "").strip()
+        # Truncate long commands
+        if len(cmd) > 80:
+            cmd = cmd[:77] + "…"
+        return f"[{project_name}] Run: {cmd}"
+
+    if tool_name in ("Write", "Edit", "MultiEdit"):
+        path = tool_input.get("file_path", tool_input.get("path", "a file"))
+        # Show path relative to cwd when possible
+        try:
+            rel = os.path.relpath(path, cwd)
+            path = rel if not rel.startswith("..") else path
+        except ValueError:
+            pass
+        return f"[{project_name}] {tool_name} → {path}"
+
+    if tool_name == "Read":
+        path = tool_input.get("file_path", tool_input.get("path", "a file"))
+        return f"[{project_name}] Read: {path}"
+
+    if tool_name == "WebSearch":
+        query = tool_input.get("query", "")
+        return f"[{project_name}] Web search: {query[:60]}"
+
+    # Generic fallback
+    first_val = next(iter(tool_input.values()), "") if tool_input else ""
+    if isinstance(first_val, str) and first_val:
+        return f"[{project_name}] {tool_name}: {first_val[:80]}"
+    return f"[{project_name}] {tool_name} permission requested"
+
+
+def summarize(hook_data: dict, config: dict, project_name: str = "Unknown") -> str:
     """
-    Generate a concise summary of a permission request.
+    Return a single short sentence describing what Claude wants to do.
 
     Args:
-        tool_name: Name of the tool being called (e.g., "Bash", "Write")
-        tool_input: Dictionary of tool parameters
-        cwd: Current working directory
-        config: Configuration dict with summarizer settings
+        hook_data: The full PermissionRequest JSON from Claude Code.
+        config: The user's config dict (from config.json).
 
     Returns:
-        String summary (max 100 chars)
+        A short string (≤ ~80 chars) suitable for a Watch notification.
     """
-    if not config.get("summarizer", {}).get("enabled", True):
-        return _fallback_summary(tool_name, tool_input)
+    tool_name = hook_data.get("tool_name", "Unknown")
+    tool_input = hook_data.get("tool_input", {})
+    cwd = hook_data.get("cwd", "")
+
+    summarizer_cfg = config.get("summarizer", {})
+    enabled = summarizer_cfg.get("enabled", True)
+    model = summarizer_cfg.get("model", "claude-haiku-3-5")
+
+    if not enabled:
+        return _format_fallback(tool_name, tool_input, cwd, project_name)
+
+    # Claude Code passes ANTHROPIC_API_KEY to all hooks automatically.
+    # For other providers, set the relevant env var and update 'model' in config.
+    # Key resolution order: ANTHROPIC_API_KEY → any key from api_key_env in config.
+    api_key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get(
+        summarizer_cfg.get("api_key_env", ""), ""
+    )
+    if not api_key:
+        # No key available — use local fallback (free, no API call)
+        return _format_fallback(tool_name, tool_input, cwd, project_name)
 
     try:
-        import litellm
+        from litellm import completion  # type: ignore
 
-        api_key_env = config.get("summarizer", {}).get("api_key_env", "ANTHROPIC_API_KEY")
-        api_key = os.environ.get(api_key_env)
-
-        if not api_key:
-            return _fallback_summary(tool_name, tool_input)
-
-        model = config.get("summarizer", {}).get("model", "claude-haiku-3-5")
-
-        prompt = f"""Summarize this Claude Code tool call in 10 words or less for a push notification:
-
-Tool: {tool_name}
-Input: {json.dumps(tool_input, indent=2)}
-Working Directory: {cwd}
-
-Summarize what action will happen. Be specific but concise."""
-
-        response = litellm.completion(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
-            max_tokens=50,
-            temperature=0,
-            api_key=api_key
+        # Keep the input small — only send relevant fields
+        relevant = {
+            "tool": tool_name,
+            "input": tool_input,
+            "cwd": cwd,
+        }
+        prompt = (
+            "You are summarizing an AI coding assistant's action request for an Apple Watch notification. "
+            "Reply with ONE sentence, max 12 words, starting with a verb. Be specific. No punctuation at end.\n"
+            f"ALWAYS start your response with exactly: [{project_name}] \n\n"
+            f"Action: {json.dumps(relevant, ensure_ascii=False)}"
         )
 
+        response = completion(
+            model=model,
+            messages=[{"role": "user", "content": prompt}],
+            max_tokens=60,
+            temperature=0,
+            api_key=api_key,
+        )
         summary = response.choices[0].message.content.strip()
-
-        # Enforce length limit
+        # Safety: cap length
         if len(summary) > 100:
-            summary = summary[:97] + "..."
-
+            summary = summary[:97] + "…"
         return summary
 
-    except ImportError:
-        return _fallback_summary(tool_name, tool_input)
-    except Exception as e:
-        print(f"Summarizer error: {e}", file=sys.stderr)
-        return _fallback_summary(tool_name, tool_input)
-
-
-def _fallback_summary(tool_name, tool_input):
-    """Generate a simple summary without AI."""
-    if tool_name == "Bash":
-        cmd = tool_input.get("command", "")
-        if len(cmd) > 60:
-            return f"Run: {cmd[:57]}..."
-        return f"Run: {cmd}"
-
-    elif tool_name == "Write":
-        path = tool_input.get("file_path", "")
-        summary = f"Write {os.path.basename(path)}"
-        if len(summary) > 100:
-            summary = summary[:97] + "..."
-        return summary
-
-    elif tool_name == "Edit":
-        path = tool_input.get("file_path", "")
-        summary = f"Edit {os.path.basename(path)}"
-        if len(summary) > 100:
-            summary = summary[:97] + "..."
-        return summary
-
-    elif tool_name == "Read":
-        path = tool_input.get("file_path", "")
-        summary = f"Read {os.path.basename(path)}"
-        if len(summary) > 100:
-            summary = summary[:97] + "..."
-        return summary
-
-    else:
-        summary = f"{tool_name} operation"
-        if len(summary) > 100:
-            summary = summary[:97] + "..."
-        return summary
+    except Exception:
+        # Any LiteLLM error → silent fallback
+        return _format_fallback(tool_name, tool_input, cwd, project_name)

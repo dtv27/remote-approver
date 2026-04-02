@@ -1,0 +1,42 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(claude plugin:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(ls:*)",
+      "Bash(curl -s \"https://ntfy.sh/david_c_kfidinz_186363992/json?poll=1\")",
+      "Bash(curl -s \"https://ntfy.sh/david_c_kfidinz_186363992_resp_hECdEVhfyedYDGPJ/json?poll=1\")",
+      "Bash(curl -s \"https://api.github.com/repos/binwiederhier/ntfy/issues?q=ios+http+action+in:title,body&per_page=5\")",
+      "Bash(python3 -c \"import sys, json; data = json.load\\(sys.stdin\\); [print\\(f\"\"{i[''''number'''']}: {i[''''title'''']}\\\\n  {i[''''html_url'''']}\"\"\\) for i in data[:5]]\")",
+      "Bash(curl -s \"https://docs.ntfy.sh/publish/\")",
+      "Bash(python3 -m json.tool)",
+      "Bash(python3:*)",
+      "Bash(grep:*)",
+      "Bash(chmod +x plugin/debug_wrapper.py)",
+      "Bash(chmod:*)",
+      "Bash(./test_ntfy_buttons.sh)",
+      "Bash(claude config:*)",
+      "Bash(curl -s \"https://code.claude.com/docs/en/hooks\")",
+      "Bash(curl -s \"https://code.claude.com/docs/en/hooks\" -o /tmp/hooks_docs.html)",
+      "WebFetch(domain:docs.ntfy.sh)",
+      "WebFetch(domain:pushover.net)",
+      "WebFetch(domain:www.pushcut.io)",
+      "WebFetch(domain:www.pushbullet.com)",
+      "WebFetch(domain:support.pushover.net)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:docs.pushcut.io)",
+      "Bash(curl -s \"https://api.github.com/repos/binwiederhier/ntfy/issues?q=iOS+action+buttons&state=all&per_page=5\")",
+      "Bash(jq -r \".[] | \"\"\\\\\\(.number\\): \\\\\\(.title\\)\"\"\")",
+      "WebFetch(domain:gotify.net)",
+      "Bash(curl -s \"https://api.github.com/search/issues?q=repo:binwiederhier/ntfy+iOS+actions&per_page=10\")",
+      "Bash(jq -r \".items[] | \"\"\\\\\\(.number\\): \\\\\\(.title\\) | State: \\\\\\(.state\\)\"\"\")",
+      "WebFetch(domain:simplepush.io)",
+      "WebFetch(domain:onesignal.com)",
+      "WebFetch(domain:en.wikipedia.org)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "Bash(cp:*)"
+    ]
+  }
+}

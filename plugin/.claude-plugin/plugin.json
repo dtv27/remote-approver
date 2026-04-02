@@ -1,7 +1,7 @@
 {
   "name": "remote-approver",
   "description": "Approve Claude Code permission requests remotely from your phone or watch via ntfy.sh notifications.",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "author": {
     "name": "dtv27",
     "url": "https://github.com/dtv27"
