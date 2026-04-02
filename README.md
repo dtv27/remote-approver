@@ -23,9 +23,15 @@ Approve Claude Code permission requests remotely from your phone or watch via pu
 ```bash
 # From GitHub
 git clone https://github.com/dtv27/remote-approver.git
-claude plugin install ./remote-approver/plugin
+cd remote-approver
 
-# Or via marketplace (once published)
+# Add as local marketplace
+claude plugin marketplace add .
+
+# Install the plugin
+claude plugin install remote-approver@remote-approver-local
+
+# Or via official marketplace (once published)
 claude plugin install remote-approver
 ```
 
@@ -49,14 +55,14 @@ Download ntfy on your phone:
 **macOS/Linux:**
 ```bash
 mkdir -p ~/.config/claude-afk
-cp "$(claude plugin path remote-approver)/config.example.json" ~/.config/claude-afk/config.json
+cp "$(claude plugin path remote-approver@remote-approver-local)/config.example.json" ~/.config/claude-afk/config.json
 nano ~/.config/claude-afk/config.json
 ```
 
 **Windows:**
 ```powershell
 mkdir $env:APPDATA\claude-afk
-copy "$(claude plugin path remote-approver)\config.example.json" "$env:APPDATA\claude-afk\config.json"
+copy "$(claude plugin path remote-approver@remote-approver-local)\config.example.json" "$env:APPDATA\claude-afk\config.json"
 notepad "$env:APPDATA\claude-afk\config.json"
 ```
 

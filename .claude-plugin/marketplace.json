@@ -1,0 +1,23 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "remote-approver-local",
+  "description": "Local marketplace for remote-approver plugin development",
+  "owner": {
+    "name": "dtv27",
+    "url": "https://github.com/dtv27"
+  },
+  "plugins": [
+    {
+      "name": "remote-approver",
+      "description": "Approve Claude Code permission requests remotely from your phone or watch via ntfy.sh notifications.",
+      "version": "1.0.0",
+      "author": {
+        "name": "dtv27",
+        "url": "https://github.com/dtv27"
+      },
+      "source": "./plugin",
+      "category": "productivity",
+      "strict": false
+    }
+  ]
+}
